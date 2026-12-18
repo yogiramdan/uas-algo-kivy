@@ -1,3 +1,52 @@
+name: Build UAS-ALGO APK
+
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Cache Buildozer SDK, NDK & p4a
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-uas-algo-arm64-sdk34-ndk25b-v2-${{ hashFiles('buildozer.spec') }}
+          restore-keys: |
+            buildozer-uas-algo-arm64-sdk34-ndk25b-v2-
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev \
+            lld clang
+
+      - name: Install Buildozer & Cython
+        run: |
+          python -m pip install --upgrade pip wheel setuptools
+          pip install --upgrade buildozer "cython<3.1"
+
       - name: Pre-install Android SDK 34 & build-tools 34.0.0
         run: |
           export ANDROID_SDK_ROOT=$HOME/.buildozer/android/platform/android-sdk
@@ -20,3 +69,9 @@
           ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
         run: |
           yes | buildozer -v android debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: uas-algo-apk
+          path: bin/*.apk
