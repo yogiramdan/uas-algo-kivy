@@ -28,30 +28,26 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Cache Buildozer SDK, NDK & p4a
+      - name: Cache Buildozer
         uses: actions/cache@v4
         with:
           path: |
             ~/.buildozer
             .buildozer
-          key: buildozer-uas-algo-arm64-sdk34-ndk25b-v7-${{ hashFiles('buildozer.spec', '.github/workflows/build-apk.yml') }}
+          key: buildozer-uas-algo-v8-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            buildozer-uas-algo-arm64-sdk34-ndk25b-v7-
+            buildozer-uas-algo-v8-
 
-      - name: Install system dependencies
+      - name: Install dependencies
         run: |
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends \
             git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config \
-            zlib1g-dev libncurses5-dev cmake libffi-dev libssl-dev \
-            lld clang make file
-
-      - name: Install Buildozer, Cython & p4a
-        run: |
+            zlib1g-dev libncurses5-dev cmake libffi-dev libssl-dev lld clang make file
           python -m pip install --upgrade pip wheel setuptools
-          pip install --upgrade buildozer "cython<3.0" "python-for-android"
+          pip install --upgrade buildozer "cython<3.0"
 
-      - name: Pre-install Android SDK 34 & build-tools 34.0.0
+      - name: Setup Android SDK 34
         run: |
           set -e
           mkdir -p "$ANDROID_SDK_ROOT/cmdline-tools" "$ANDROID_SDK_ROOT/licenses"
@@ -61,34 +57,18 @@ jobs:
             unzip -q /tmp/cmdtools.zip -d "$ANDROID_SDK_ROOT/cmdline-tools"
             mv "$ANDROID_SDK_ROOT/cmdline-tools/cmdline-tools" "$ANDROID_SDK_ROOT/cmdline-tools/latest"
           fi
-          (yes || true) | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_SDK_ROOT" \
-            "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_SDK_ROOT" \
+            "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
           mkdir -p "$ANDROID_SDK_ROOT/tools/bin"
           ln -sf "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "$ANDROID_SDK_ROOT/tools/bin/sdkmanager"
 
-      - name: Build debug APK
+      - name: Build APK
         run: |
           set -e
-          rm -rf .buildozer/android/platform/build-arm64-v8a
-          (yes || true) | buildozer -v android debug 2>&1 | tee /tmp/buildozer.log
-
-      - name: Save tail log on failure
-        if: failure()
-        run: |
-          grep -nE "Error|error:|Exception|Command failed|No such file|not found|FAILED" /tmp/buildozer.log | tail -n 50 || true
-          tail -n 60 /tmp/buildozer.log || true
-
-      - name: Verify APK output
-        run: |
-          pwd
-          ls -la bin/ 2>/dev/null || true
+          yes | buildozer -v android debug
           find . -maxdepth 4 -name "*.apk" -print
-          if [ ! -d bin ] || [ -z "$(ls -A bin/*.apk 2>/dev/null)" ]; then
-            echo "APK tidak ditemukan di bin/*.apk — cek 60 baris terakhir log Buildozer:"
-            tail -n 60 /tmp/buildozer.log || true
-          fi
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: uas-algo-apk
